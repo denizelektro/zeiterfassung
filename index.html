@@ -1216,7 +1216,14 @@ function formSpeichern(){
     e.material=e.material.filter(function(m){return String(m.text||'').trim();}).map(function(m){ delete m.preisInfo; if(m.haendler==='+') delete m.haendler; if(m.ep!=null){ if(String(m.ep).trim()==='') delete m.ep; else m.ep=Math.round(zahl(m.ep)*100)/100; } if(m.aufschlag!=null){ var au=String(m.aufschlag).replace(',','.').replace('+','').trim(); if(au===''||isNaN(+au)) delete m.aufschlag; else m.aufschlag=+au; } if(m.preis!=null){ var p=String(m.preis).replace(',','.').trim(); if(p===''||isNaN(+p)) delete m.preis; else m.preis=+p; } return m; });
     e.km = e.km===''?'':String(e.km).replace(',','.');
   }
-  var neu=!e.id; if(neu) e.id=uuid();
+  var neu=!e.id;
+  // Läuft für denselben Tag noch ein gestarteter Eintrag (Start gedrückt, kein Feierabend),
+  // dann wird der manuell eingetragene Zeitraum IN diesen Eintrag geschrieben, statt einen zweiten anzulegen.
+  // Sonst läuft der alte Eintrag ewig weiter.
+  if(neu && e.typ==='A' && e.ende && S.laufend && S.laufend.datum===e.datum && (e.ma||S.nutzer.id)===S.nutzer.id){
+    e.id=S.laufend.id; neu=false; S.laufend=null;
+  }
+  if(neu) e.id=uuid();
   var ma=e.ma||S.nutzer.id;
   var ziel = (neu && ma===S.nutzer.id) ? buchen('eintragSpeichern',{eintrag:e}) : rufe('eintragSpeichern',{eintrag:e}).then(function(m){ monatSetzen(m); });
   if(e.typ==='A' && e.baustelle && ((e.material||[]).length || (e.belege||[]).length)) setTimeout(function(){ rufeRoh('materialAblegen',{baustelle:e.baustelle}).catch(function(){}); }, 4000);
