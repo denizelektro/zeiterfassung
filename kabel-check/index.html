@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kabel-Check Hausnetz</title>
+<meta name="claude:search" content="Prüf-App für das Koaxial-Kabelnetz (Kabel-TV und Kabelinternet) im Haus beim Kunden. Man hakt ab, welche Bauteile vorhanden sind, trägt die Messwerte vom Router oder Pegelmessgerät ein und bekommt sofort eine Ampel-Bewertung mit Hinweisen, was zu tun ist. Am Ende kann man einen Bericht kopieren. Ähnlich einer Checkliste oder einem Prüfprotokoll.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#00a862">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e8f3ec);--soft:light-dark(#55605a,#9fb3a8);--line:light-dark(#dfe6e2,#1f3a2c);--mist:light-dark(#eafaf2,#0e2419);--sig:#00a862;--ok:#00a862;--mid:#d08a00;--bad:#d6332b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:700;line-height:1.08;margin:0}
+.wrap{max-width:900px;margin:0 auto;padding:0 16px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sig);color:#fff;padding:22px 0 18px}
+header h1{font-size:clamp(30px,6vw,44px)}
+header p{margin:6px 0 0;opacity:.92}
+.cust{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+.cust input{width:100%;padding:10px 12px;border-radius:10px;border:0;background:#ffffffe6;color:#0b0b10;min-height:44px}
+</style>
+<header><div class="wrap">
+<h1>Kabel-Check Hausnetz</h1>
+<p>Beim Kunden abhaken, was da ist, Werte eintragen, Ampel lesen.</p>
+<div class="cust">
+<input id="kunde" placeholder="Kunde / Adresse">
+<input id="datum" type="date">
+</div>
+</div></header>
+
+<style>
+section{padding:22px 0;border-bottom:1px solid var(--line)}
+section h2{font-size:24px;margin-bottom:4px}
+.hint{color:var(--soft);font-size:14px;margin:0 0 12px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.item b{display:block}
+.item small{color:var(--soft);display:block;font-size:13px}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:none;padding:0 14px;min-height:44px;cursor:pointer}
+.seg button.on{background:var(--sig);color:#fff;font-weight:600}
+.seg button.on.no{background:var(--bad)}
+.extra{grid-column:1/-1;display:none;gap:8px;flex-wrap:wrap}
+.item.has .extra{display:flex}
+.extra input,.extra select{flex:1 1 160px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px}
+.warn{grid-column:1/-1;font-size:14px;background:var(--mist);border-left:4px solid var(--mid);padding:8px 10px;border-radius:6px;display:none}
+.item.show .warn{display:block}
+</style>
+<section><div class="wrap">
+<h2>1. Was ist vorhanden?</h2>
+<p class="hint">Vom Keller zur Dose durchgehen. Tippe „Ja“ oder „Nein“.</p>
+<div id="parts"></div>
+</div></section>
+
+<section><div class="wrap">
+<h2>2. Netzstruktur</h2>
+<p class="hint">Wie sind die Dosen angeschlossen? (Seiten 2–7 der Lernunterlage)</p>
+<div class="seg" id="struktur" style="flex-wrap:wrap;border-radius:14px"></div>
+<p class="hint" id="strukturInfo" style="margin-top:10px"></p>
+</div></section>
+
+<style>
+.units{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:14px;color:var(--soft)}
+.meas{display:grid;grid-template-columns:minmax(0,1fr) 120px 92px;gap:8px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.meas b{display:block}.meas small{color:var(--soft);font-size:13px}
+.meas input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px;text-align:right;font-variant-numeric:tabular-nums}
+.lamp{border-radius:999px;padding:6px 0;text-align:center;font-weight:600;font-size:14px;background:var(--mist);color:var(--soft)}
+.lamp.g{background:var(--ok);color:#fff}.lamp.y{background:var(--mid);color:#fff}.lamp.r{background:var(--bad);color:#fff}
+.tip{grid-column:1/-1;font-size:14px;margin:0;padding:8px 10px;border-radius:6px;background:var(--mist);display:none}
+.tip.on{display:block}
+</style>
+<section><div class="wrap">
+<h2>3. Messwerte</h2>
+<p class="hint">Vom Kabelrouter (z. B. FritzBox: Internet → Kabel-Informationen) oder vom Pegelmessgerät an der Dose. Leere Felder werden nicht bewertet.</p>
+<div class="units">Pegel in <div class="seg" id="unit"><button data-u="dBµV">dBµV</button><button data-u="dBmV">dBmV</button></div></div>
+<div id="vals"></div>
+<p class="hint" style="margin-top:12px">Richtwerte, keine offiziellen Vodafone-Grenzwerte. Maßgeblich sind die aktuellen Vorgaben des Netzbetreibers.</p>
+</div></section>
+
+<style>
+.sum{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
+.sum div{flex:1 1 120px;background:var(--mist);border-radius:12px;padding:12px}
+.sum strong{font:700 34px/1 "Space Grotesk",sans-serif;display:block}
+#todo{margin:0;padding-left:20px}#todo li{margin:6px 0}
+textarea{width:100%;min-height:90px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.btns button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+.btns button.main{background:var(--sig);border-color:var(--sig);color:#fff}
+#msg{font-size:14px;color:var(--soft)}
+pre{white-space:pre-wrap;background:var(--mist);padding:12px;border-radius:10px;font-size:13px;display:none}
+</style>
+<section style="border:0"><div class="wrap">
+<h2>4. Ergebnis</h2>
+<style>
+#plan{display:flex;flex-direction:column;align-items:center;gap:4px;margin:12px 0 4px}.leaves{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:100%}.leaves .nd{flex:0 1 130px}#detail{border:2px solid var(--sig);border-radius:14px;padding:14px;margin-top:12px}#detail h3{margin:0}#detail ul{padding-left:18px}
+.nd{width:min(100%,260px);font:inherit;color:inherit;cursor:pointer;border:2px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center;background:var(--bg);position:relative}
+.nd svg{display:block;margin:0 auto 4px;color:var(--ink)}.nd b{display:block;font:700 15px/1.2 "Space Grotesk",sans-serif}.nd small{display:block;color:var(--soft);font-size:12px;margin-top:2px}
+.nd.g{border-color:var(--ok)}.nd.y{border-color:var(--mid);background:color-mix(in srgb,var(--mid) 12%,var(--bg))}.nd.r{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--bg))}
+.nd .bd{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;font-weight:700;font-size:13px;color:#fff;background:var(--bad)}
+.nd.y .bd{background:var(--mid)}.nd.g .bd{background:var(--ok)}
+.ar{color:var(--soft);font-weight:700;line-height:1}.nd.sel{outline:3px solid var(--sig);outline-offset:2px}
+
+#steps{margin:12px 0 0;padding:0;list-style:none;counter-reset:s}
+#steps li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+#steps li::before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--sig);color:#fff;display:grid;place-items:center;font-weight:700}
+#steps li b{display:block}
+</style>
+<p class="hint">So sieht das Netz aus. Rot oder gelb = hier ansetzen. Tippe ein Bauteil an, dann siehst du es mit den Reglern.</p>
+<div id="plan"></div>
+<div id="detail" hidden></div>
+<h3 style="margin:16px 0 0">Schritt für Schritt</h3>
+<ol id="steps"></ol>
+<div class="sum"><div><strong id="nG">0</strong>gut</div><div><strong id="nY">0</strong>grenzwertig</div><div><strong id="nR">0</strong>schlecht</div></div>
+<ol id="todo" hidden></ol>
+<h3 style="margin:16px 0 6px">Notizen</h3>
+<textarea id="notiz" placeholder="z. B. Verteiler im Keller hinter Heizung, Dose Wohnzimmer locker"></textarea>
+<div class="btns">
+<button class="main" id="copy">Bericht kopieren</button>
+<button id="reset">Neuer Kunde</button>
+<span id="msg"></span>
+</div>
+<pre id="out"></pre>
+</div></section>
+
+<script>
+{
+const PARTS=[
+ {id:'hup',n:'HÜP (Hausübergabepunkt)',d:'Ende Straßennetz NE3, meist im Keller',no:'Ohne HÜP kein Kabelanschluss – Vodafone kontaktieren. Den HÜP nie öffnen.'},
+ {id:'pa',n:'Potenzialausgleich / Erdungswinkel',d:'grün-gelb an der Haupterdungsschiene',no:'Potenzialausgleich fehlt: nachrüsten (4 mm² Cu an Erdungswinkel), sonst Gefahr und Störungen.'},
+ {id:'hav',n:'HAV (Hausanschlussverstärker)',d:'braucht Strom, muss rückkanalfähig sein',ex:['Typnummer (vom Typenschild)',['Rückweg aktiv?','ja','nein','unbekannt'],['Hersteller','Kathrein','Axing','Technetix','Hirschmann','Wisi','Polytron','Triax','Fuba','Kreiling','Spaun','anderer']],no:'Kein Verstärker: bei vielen Dosen oder langen Leitungen meist zu wenig Pegel.'},
+ {id:'vt',n:'Verteiler',d:'teilt gleichmäßig auf 2, 3, 4 … Ausgänge',ex:[['Anzahl Ausgänge','2','3','4','6','8','10','12'],['Dämpfung laut Aufdruck','4 dB','6 dB','8 dB','10 dB','11 dB','12 dB','14 dB','16 dB']]},
+ {id:'az',n:'Abzweiger (TAP)',d:'IN, OUT und Abzweige',ex:[['Anzahl TAP','1','2','4','6','8'],['Abzweigdämpfung','8 dB','10 dB','12 dB','14 dB','16 dB','20 dB','24 dB']]},
+ {id:'frei',n:'Freie Ausgänge mit 75 Ω abgeschlossen',d:'auch OUT am letzten Abzweiger',no:'Freie Ausgänge offen: 75-Ω-Abschlusswiderstand draufschrauben – häufigste Ursache für Störungen im Rückweg.'},
+ {id:'mmd',n:'Multimediadosen (MMD)',d:'TV, Radio, Data',ex:[['Anzahl Dosen','1','2','3','4','5','6','7','8','9','10','12','15','20'],['Dosentyp','Enddose','Durchgangsdose','Einzeldose','gemischt']]},
+ {id:'kabel',n:'Koaxkabel Klasse A (75 Ω)',d:'Aufdruck „Class A“ oder „A+“',no:'Altes oder ungeschirmtes Kabel: gegen Klasse A tauschen.'},
+ {id:'fst',n:'F-Kompressionsstecker',d:'kein Schirmdraht am Innenleiter',no:'Schraub- oder Quetschstecker: durch Kompressionsstecker ersetzen.'},
+ {id:'tst',n:'Keine T-Stücke / Billig-Weichen',d:'keine Y-Kabel, keine alten Antennenweichen',yesBad:true,no:'T-Stücke oder Billig-Weichen entfernen und durch Verteiler ersetzen.'}
+];
+const STRUK=[
+ ['stern','Stern','Jede Dose eigenes Kabel. Beste Lösung fürs Internet.'],
+ ['etage','Etagenstern','Steigleitung je Etage, dort sternförmig. Übersichtlich.'],
+ ['baum','Baum','Dosen hintereinander (Durchgangsdosen). Ein Fehler stört alle Dosen dahinter, Rückweg-Störungen addieren sich. Für Internet möglichst auf Stern umbauen.'],
+ ['unk','Unklar','Leitungen verfolgen: Wo enden die Kabel vom Verteiler?']
+];
+// Grenzen in dBµV (dBmV = dBµV − 60). g = gut [min,max], y = grenzwertig [min,max]
+const VALS=[
+ {id:'ds',n:'Downstream-Pegel',d:'Router, DOCSIS 3.0 (Mittelwert der Kanäle)',lvl:1,g:[54,70],y:[50,74],
+  lo:'Downstream-Pegel zu niedrig: zu viel Dämpfung. Verteiler mit weniger Ausgängen bzw. Abzweiger mit kleinerem Abzweigwert nehmen, F-Stecker und Kabel prüfen, Verstärkung am HAV erhöhen (mit Messgerät).',
+  hi:'Downstream-Pegel zu hoch: Dämpfungsglied (z. B. 6 dB) vor den Router oder Abzweiger mit höherem Abzweigwert, Verstärkung am HAV zurücknehmen.'},
+ {id:'mer',n:'Downstream MER / SNR',d:'Router, 256-QAM-Kanäle (schlechtester Kanal)',g:[35,99],y:[32,99],
+  lo:'MER/SNR zu schlecht: Störungen auf der Leitung. Freie Ausgänge mit 75 Ω abschließen, F-Kompressionsstecker, T-Stücke raus, Kabel Klasse A, Potenzialausgleich prüfen.'},
+ {id:'us',n:'Upstream-Pegel (Sendepegel)',d:'Router, DOCSIS 3.0 (höchster Kanal)',lvl:1,g:[95,108],y:[92,111],
+  hi:'Upstream zu hoch: Router muss zu laut senden, der Rückweg hat zu viel Dämpfung. Rückweg am HAV prüfen (rückkanalfähig, Rückwegverstärkung), weniger Verteilerstufen, Stecker prüfen.',
+  lo:'Upstream zu niedrig: im Rückweg zu wenig Dämpfung. Dämpfungsglied einsetzen oder Rückwegverstärkung am HAV zurücknehmen.'},
+ {id:'tv',n:'TV-Pegel DVB-C an der Dose',d:'Pegelmessgerät an der TV-Buchse',lvl:1,g:[50,67],y:[45,72],
+  lo:'TV-Pegel zu niedrig: Bildaussetzer möglich. Dämpfung im Weg zur Dose verringern oder Verstärkung erhöhen.',
+  hi:'TV-Pegel zu hoch: Dämpfungsglied vor den Fernseher oder Verstärkung zurücknehmen.'},
+ {id:'cer',n:'Korrigierbare / nicht korrigierbare Fehler',d:'Router: nicht korrigierbare Fehler (steigt die Zahl?)',g:[0,0],y:[0,100],count:1,
+  hi:'Viele nicht korrigierbare Fehler: Störungen oder Einstrahlung. Wie bei schlechter MER vorgehen; bleibt es, Vodafone-Entstörung.'}
+];
+const KEY='kabelcheck.v1';
+let S;
+function blank(){return{kunde:'',datum:new Date().toLocaleDateString('sv-SE'),parts:{},ex:{},struk:'',unit:'dBµV',vals:{},notiz:''}}
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+S=Object.assign(blank(),window.claude?.hot?.data?.S||S||{});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+window.claude?.hot?.snapshot?.(()=>({S}));
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+$('parts').innerHTML=PARTS.map(p=>`<div class="item" id="it-${p.id}"><div><b>${p.n}</b><small>${p.d}</small></div>
+<div class="seg"><button data-p="${p.id}" data-v="1">Ja</button><button data-p="${p.id}" data-v="0" class="no">Nein</button></div>
+${p.ex?`<div class="extra">${p.ex.map((e,i)=>Array.isArray(e)?`<select id="ex-${p.id}-${i}" aria-label="${e[0]}"${e[0]==='Hersteller'?' style="order:-1"':''}><option value="">${e[0]} …</option>${e.slice(1).map(o=>`<option>${o}</option>`).join('')}</select>`:`<input id="ex-${p.id}-${i}" placeholder="${e}">`).join('')}</div>`:''}
+<div class="warn">${p.no||''}</div></div>`).join('');
+$('struktur').innerHTML=STRUK.map(s=>`<button data-s="${s[0]}">${s[1]}</button>`).join('');
+$('vals').innerHTML=VALS.map(v=>`<div class="meas"><div><b>${v.n}</b><small>${v.d}</small></div>
+<input id="v-${v.id}" inputmode="decimal" placeholder="${v.lvl?'':v.count?'Anzahl':'dB'}"><div class="lamp" id="l-${v.id}">–</div><p class="tip" id="t-${v.id}"></p></div>`).join('');
+
+function grade(v,x){ // x in dBµV bzw. dB
+ if(x>=v.g[0]&&x<=v.g[1])return'g';
+ if(x>=v.y[0]&&x<=v.y[1])return'y';return'r'}
+function range(v){const o=v.lvl&&S.unit==='dBmV'?-60:0,u=v.lvl?S.unit:v.count?'':'dB';
+ if(v.count)return'gut: 0';
+ if(v.g[1]===99)return`gut ab ${v.g[0]} ${u}`;
+ return`gut ${v.g[0]+o} bis ${v.g[1]+o} ${u}`}
+
+function draw(){
+ $('kunde').value=S.kunde;$('datum').value=S.datum;$('notiz').value=S.notiz;
+ const todo=[];let n={g:0,y:0,r:0};
+ PARTS.forEach(p=>{const st=S.parts[p.id],el=$('it-'+p.id);
+  el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(st)===b.dataset.v));
+  el.classList.toggle('has',st===1);
+  const bad=p.yesBad?st===0:st===0; // bei T-Stücken: "Nein" (= es gibt welche) ist schlecht
+  el.classList.toggle('show',!!p.no&&bad);
+  if(p.no&&bad)todo.push(p.no);
+  p.ex?.forEach((e,i)=>{const f=$(`ex-${p.id}-${i}`);if(f!==document.activeElement)f.value=S.ex[`${p.id}-${i}`]||''})});
+ document.querySelectorAll('#struktur button').forEach(b=>b.classList.toggle('on',b.dataset.s===S.struk));
+ const s=STRUK.find(x=>x[0]===S.struk);$('strukturInfo').textContent=s?s[2]:'';
+ if(S.struk==='baum')todo.push('Baumnetz: für stabiles Internet die Router-Dose möglichst direkt (sternförmig) vom Verteiler versorgen.');
+ document.querySelectorAll('#unit button').forEach(b=>b.classList.toggle('on',b.dataset.u===S.unit));
+ VALS.forEach(v=>{const f=$('v-'+v.id),raw=S.vals[v.id];
+  if(v.lvl)f.placeholder=S.unit;
+  if(f!==document.activeElement)f.value=raw??'';
+  const l=$('l-'+v.id),t=$('t-'+v.id);let x=parseFloat(String(raw??'').replace(',','.'));
+  if(isNaN(x)){l.className='lamp';l.textContent='–';t.className='tip';t.textContent=range(v);t.classList.add('on');t.style.opacity=.75;return}
+  if(v.lvl&&S.unit==='dBmV')x+=60;
+  const g=grade(v,x);n[g]++;
+  l.className='lamp '+g;l.textContent={g:'gut',y:'knapp',r:'schlecht'}[g];
+  t.style.opacity=1;
+  if(g==='g'){t.className='tip on';t.textContent='In Ordnung ('+range(v)+').'}
+  else{const msg=x<v.g[0]?v.lo:v.hi;t.className='tip on';t.textContent=(msg||'')+' ('+range(v)+')';if(msg)todo.push((g==='r'?'Wichtig: ':'')+msg)}});
+ drawPlan();
+ $('nG').textContent=n.g;$('nY').textContent=n.y;$('nR').textContent=n.r;
+ $('todo').innerHTML=todo.length?todo.map(x=>`<li>${esc(x)}</li>`).join(''):'<li>Noch nichts auffällig. Bauteile abhaken und Werte eintragen.</li>';
+ save()}
+
+const GLIED=[3,6,10,12,15,20];
+const glied=d=>GLIED.find(x=>x>=d-1)||20;
+function num(id){let x=parseFloat(String(S.vals[id]??'').replace(',','.'));if(isNaN(x))return null;
+ const v=VALS.find(a=>a.id===id);if(v.lvl&&S.unit==='dBmV')x+=60;return x}
+let SEL=null,KN={};
+// Symbolbilder (vereinfacht). k = Regler, die rot markiert werden
+const svgWrap=(w,b)=>`<svg viewBox="0 0 ${w} 200" role="img" style="width:100%;max-width:520px;height:auto;display:block;margin:8px auto">${b}</svg>`;
+const port=(x,y,l,cap)=>`<circle cx="${x}" cy="${y}" r="9" fill="#c9a227" stroke="#7a5f10" stroke-width="2"/><circle cx="${x}" cy="${y}" r="2.5" fill="#333"/>${cap?`<rect x="${x-8}" y="${y-8}" width="16" height="16" rx="3" fill="#888"/><text x="${x}" y="${y+4}" font-size="8" text-anchor="middle" fill="#fff">75Ω</text>`:''}<text x="${x}" y="${y+24}" font-size="11" text-anchor="middle" fill="currentColor">${l}</text>`;
+const knob=(x,y,l,key)=>{const k=KN[key];return`<g><circle cx="${x}" cy="${y}" r="17" fill="${k?'#d6332b':'#e9ecef'}" stroke="${k?'#8a1c16':'#555'}" stroke-width="2"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y-13}" stroke="${k?'#fff':'#333'}" stroke-width="3" stroke-linecap="round"/><text x="${x}" y="${y+34}" font-size="11" text-anchor="middle" fill="currentColor">${l}</text>${k?`<path d="M${x+22} ${y-14} a22 22 0 0 1 4 26" fill="none" stroke="#d6332b" stroke-width="3" marker-end="url(#ah)"/><text x="${x}" y="${y-26}" font-size="13" font-weight="700" text-anchor="middle" fill="#d6332b">${k}</text>`:''}</g>`};
+const defs='<defs><marker id="ah" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#d6332b"/></marker></defs>';
+const PIC={
+ hup:()=>svgWrap(360,`<rect x="80" y="40" width="200" height="110" rx="10" fill="#f1f3f5" stroke="#555" stroke-width="2"/><text x="180" y="70" text-anchor="middle" font-size="16" font-weight="700" fill="#333">HÜP</text><text x="180" y="90" text-anchor="middle" font-size="11" fill="#666">plombiert – nicht öffnen</text>${port(110,125,'von Straße')}${port(250,125,'ins Haus')}<line x1="40" y1="125" x2="101" y2="125" stroke="#333" stroke-width="4"/><line x1="259" y1="125" x2="330" y2="125" stroke="#333" stroke-width="4"/><path d="M290 40 l20 -20 M300 40 v-12" stroke="#3a7d44" stroke-width="3"/><text x="318" y="22" font-size="10" fill="#3a7d44">Erdung</text>`),
+ hav:()=>svgWrap(460,defs+`<rect x="20" y="30" width="420" height="140" rx="12" fill="#f1f3f5" stroke="#555" stroke-width="2"/><text x="230" y="52" text-anchor="middle" font-size="15" font-weight="700" fill="#333">Hausanschlussverstärker</text><rect x="30" y="38" width="34" height="22" rx="3" fill="none" stroke="#333" stroke-width="2"/><path d="M41 42 l12 7 l-12 7 z" fill="none" stroke="#333" stroke-width="2"/>${port(55,110,'IN')}${port(405,110,'OUT')}${knob(140,98,'Vorwärts dB','fw')}${knob(220,98,'Entzerrer','eq')}${knob(300,98,'Rückweg dB','rw')}<g fill='none' stroke='#333' stroke-width='2'><path d='M131 140 l18 6 l-18 6 z' fill='#333'/><path d='M210 152 L230 140'/><path d='M208 152 h24' stroke-width='1'/><path d='M309 140 l-18 6 l18 6 z' fill='#333'/></g><text x='140' y='165' font-size='9' text-anchor='middle' fill='#555'>47–1006 MHz</text><text x='220' y='165' font-size='9' text-anchor='middle' fill='#555'>EQ / Slope</text><text x='300' y='165' font-size='9' text-anchor='middle' fill='#555'>5–65 MHz</text><text x='359' y='98' font-size='9' text-anchor='middle' fill='#555'>TP −20 dB</text><rect x="348" y="70" width="22" height="14" rx="3" fill="#999"/><text x="359" y="64" font-size="9" text-anchor="middle" fill="#555">Messbuchse</text><path d="M230 170 v20" stroke="#333" stroke-width="3"/><text x="240" y="196" font-size="10" fill="#555">230 V</text>`),
+ vt:()=>{const n=Math.min(+(S.ex['vt-0']||4),8),used=Math.min(+(S.ex['mmd-0']||n),n);let p='';for(let i=0;i<n;i++)p+=port(90+i*(300/Math.max(n-1,1)),150,'A'+(i+1),i>=used&&S.parts.frei!==0);
+  return svgWrap(460,`<rect x="40" y="40" width="400" height="140" rx="12" fill="#f1f3f5" stroke="#555" stroke-width="2"/><text x="240" y="70" text-anchor="middle" font-size="15" font-weight="700" fill="#333">${n}-fach-Verteiler ${esc(S.ex['vt-1']||'')}</text>${port(240,100,'IN')}${p}`)},
+ az:()=>svgWrap(460,`<rect x="40" y="40" width="380" height="130" rx="12" fill="#f1f3f5" stroke="#555" stroke-width="2"/><text x="230" y="66" text-anchor="middle" font-size="15" font-weight="700" fill="#333">Abzweiger ${esc(S.ex['az-1']||'')}</text>${port(80,110,'IN')}${port(380,110,'OUT')}${port(200,140,'TAP 1')}${port(260,140,'TAP 2')}<text x="230" y="98" text-anchor="middle" font-size="11" fill="#666">OUT läuft weiter – letzter OUT: 75 Ω</text>`),
+ kab:()=>svgWrap(460,`<circle cx="90" cy="100" r="60" fill="#222"/><circle cx="90" cy="100" r="50" fill="#bbb"/><circle cx="90" cy="100" r="38" fill="#fff"/><circle cx="90" cy="100" r="6" fill="#c87533"/><text x="90" y="185" text-anchor="middle" font-size="11" fill="currentColor">Mantel · Schirm · Isolierung · Innenleiter</text><rect x="200" y="85" width="120" height="30" fill="#222"/><rect x="320" y="78" width="70" height="44" rx="4" fill="#c9a227" stroke="#7a5f10" stroke-width="2"/><line x1="390" y1="100" x2="430" y2="100" stroke="#c87533" stroke-width="3"/><text x="355" y="70" text-anchor="middle" font-size="11" fill="currentColor">F-Kompressionsstecker</text><text x="410" y="125" font-size="10" fill="#d6332b">kein Schirmdraht</text><text x="410" y="138" font-size="10" fill="#d6332b">am Innenleiter</text>`),
+ mmd:()=>svgWrap(360,`<rect x="100" y="20" width="160" height="160" rx="18" fill="#fff" stroke="#555" stroke-width="2"/><circle cx="145" cy="80" r="16" fill="none" stroke="#333" stroke-width="3"/><text x="145" y="115" text-anchor="middle" font-size="11" fill="#333">TV</text><circle cx="215" cy="80" r="16" fill="none" stroke="#333" stroke-width="3"/><text x="215" y="115" text-anchor="middle" font-size="11" fill="#333">Radio</text><circle cx="180" cy="145" r="12" fill="#c9a227" stroke="#7a5f10" stroke-width="2"/><text x="180" y="172" text-anchor="middle" font-size="11" fill="#333">Data (Router)</text>`),
+ end:()=>svgWrap(360,`<rect x="60" y="70" width="240" height="70" rx="14" fill="#f1f3f5" stroke="#555" stroke-width="2"/><path d="M110 70 l-20 -45 M250 70 l20 -45" stroke="#555" stroke-width="4" stroke-linecap="round"/>${[0,1,2,3].map(i=>`<circle cx="${140+i*26}" cy="105" r="5" fill="#00a862"/>`).join('')}<text x="180" y="165" text-anchor="middle" font-size="12" fill="currentColor">Kabelrouter: Kabel-Informationen ablesen</text>`)
+};
+const INFO={
+ hup:'<ul><li><b>Von Straße:</b> Kabel vom Netz des Anbieters (NE3).</li><li><b>Ins Haus:</b> ab hier beginnt das Hausnetz (NE4) – deine Arbeit.</li><li><b>Erdung:</b> HÜP muss am Potenzialausgleich hängen.</li><li>Plombiert – <b>nie öffnen</b>. Kommt hier schon ein schlechter Wert an: dem Netzbetreiber melden.</li></ul>',
+ hav:'<ul><li><b>IN:</b> Kabel vom HÜP.</li><li><b>OUT:</b> geht weiter zum Verteiler bzw. Abzweiger.</li><li><b>Symbole am Gerät (üblich):</b> Dreieck nach rechts ▷ = Vorwärtsweg (oft „47–862/1006 MHz“, „FWD“). Dreieck nach links ◁ = Rückweg (oft „5–65 MHz“, „RET“/„RK“). Schräger Strich ⟋ = Entzerrer („EQ“, „Slope“, „Tilt“). „dB“ oder „ATT“ am Regler = Pegelsteller/Dämpfung. „TP“ oder „Test −20 dB“ = Messbuchse. Je nach Hersteller etwas anders – im Zweifel Datenblatt.</li><li><b>Vorwärts dB:</b> Verstärkung Richtung Kunde – Internet-Download und TV. Hoch = mehr Pegel an allen Dosen.</li><li><b>Entzerrer:</b> gleicht aus, dass hohe Frequenzen im Kabel stärker verloren gehen als tiefe. Einstellen, bis hohe und tiefe Kanäle an der Dose etwa gleich stark sind.</li><li><b>Rückweg dB:</b> Verstärkung Richtung Netz – Upload (Upstream). Zu hoher Upstream am Router = Rückweg zu schwach.</li><li><b>Messbuchse:</b> hier das Messgerät anstecken, ohne das Netz abzuklemmen. Der Wert liegt meist ca. 20 dB unter dem echten Ausgang – genaue Zahl steht am Gerät (z. B. „−20 dB“). Also: gemessen 80 dBµV ≈ 100 dBµV am Ausgang.</li><li><b>230 V:</b> braucht Strom.</li><li>Regler sind Drehpotis oder Steckbrücken (Jumper); rechts herum = mehr (Aufdruck prüfen). Immer mit Messgerät einstellen und danach an den Dosen nachmessen.</li></ul>',
+ vt:'<ul><li><b>IN:</b> vom Verstärker.</li><li><b>A1, A2 …:</b> je ein Kabel zu einer Dose (Sternnetz).</li><li>Teilt gleichmäßig: 2-fach ca. 4 dB, 4-fach ca. 8 dB, 6-fach ca. 10 dB Verlust.</li><li>Freie Ausgänge (grau) bekommen eine 75-Ω-Kappe.</li></ul>',
+ az:'<ul><li><b>IN:</b> von unten.</li><li><b>OUT:</b> läuft fast verlustfrei weiter (nächste Etage). Letzter OUT: 75-Ω-Kappe.</li><li><b>TAP:</b> zur Wohnung. Höhere dB-Zahl am TAP = weniger Signal an der Dose.</li></ul>',
+ kab:'<ul><li>Kabel Klasse A oder A+ (Aufdruck am Mantel).</li><li>Sauber abisolieren, Kompressionsstecker fest aufpressen.</li><li>Kein Schirmdraht darf den Innenleiter berühren.</li><li>Keine T-Stücke oder alte Antennenweichen.</li></ul>',
+ mmd:'<ul><li><b>Enddose:</b> am Ende einer Leitung, innen schon abgeschlossen.</li><li><b>Durchgangsdose:</b> Leitung geht weiter – die letzte braucht Enddose oder 75-Ω-Kappe.</li><li><b>Data:</b> Anschluss für den Kabelrouter.</li></ul>',
+ end:'<ul><li>Messwerte ablesen: FritzBox → Internet → Kabel-Informationen, oder mit dem Pegelmessgerät an der Dose.</li><li>Downstream = was ankommt, Upstream = wie laut der Router zurücksenden muss, MER = wie sauber das Signal ist.</li></ul>'};
+const ICO={
+ hup:`<svg viewBox="0 0 60 34" width="54" height="30"><rect x="6" y="2" width="48" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><text x="30" y="18" font-size="10" font-weight="700" text-anchor="middle" fill="currentColor">HÜP</text><circle cx="16" cy="26" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/><circle cx="44" cy="26" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/></svg>`,
+ hav:`<svg viewBox="0 0 60 34" width="54" height="30"><rect x="6" y="2" width="48" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M24 7 l14 7 l-14 7 z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="26" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/><circle cx="44" cy="26" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/></svg>`,
+ vt:`<svg viewBox="0 0 60 34" width="54" height="30"><rect x="6" y="2" width="48" height="24" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="14" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/>${[18,28,38,48].map(x=>`<circle cx="${x}" cy="26" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/>`).join('')}</svg>`,
+ az:`<svg viewBox="0 0 60 34" width="54" height="30"><rect x="6" y="2" width="48" height="24" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><text x="12" y="12" font-size="6" fill="currentColor">IN</text><text x="38" y="12" font-size="6" fill="currentColor">OUT</text><circle cx="6" cy="14" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/><circle cx="54" cy="14" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/>${[22,30,38].map(x=>`<circle cx="${x}" cy="26" r="4" fill="var(--bg)" stroke="currentColor" stroke-width="2"/>`).join('')}</svg>`,
+ kab:`<svg viewBox="0 0 60 34" width="54" height="30"><rect x="4" y="9" width="20" height="16" fill="currentColor"/><rect x="24" y="12" width="8" height="10" fill="#999"/><rect x="32" y="14" width="8" height="6" fill="#c9a227"/><line x1="40" y1="17" x2="56" y2="17" stroke="currentColor" stroke-width="2"/></svg>`,
+ mmd:`<svg viewBox="0 0 60 34" width="54" height="30"><rect x="14" y="1" width="32" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="23" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="37" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="30" cy="24" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>`,
+ end:`<svg viewBox="0 0 60 34" width="54" height="30"><rect x="8" y="12" width="44" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 12 l-6 -10 M46 12 l6 -10" stroke="currentColor" stroke-width="2"/>${[22,28,34,40].map(x=>`<circle cx="${x}" cy="22" r="2" fill="currentColor"/>`).join('')}</svg>`};
+function drawPlan(){
+ const P=S.parts,mk={},steps=[];KN={};
+ const bump=(k,c,b)=>{const o=mk[k];if(!o||c==='r'||(c==='y'&&o.c==='g'))mk[k]={c,b:b??o?.b};else if(b&&!o.b)o.b=b};
+ const dist=P.vt===1?'vt':P.az===1?'az':null,hav=P.hav!==0,mid=v=>Math.round((v.g[0]+v.g[1])/2),V=id=>VALS.find(a=>a.id===id);
+ if(P.pa===0){bump('hup','r','Erdung');steps.push(['hup','Potenzialausgleich nachrüsten','4 mm² grün-gelb vom Erdungswinkel zur Haupterdungsschiene.'])}
+ if(P.frei===0){bump(dist||'mmd','r','75 Ω fehlt');steps.push([dist||'mmd','Freie Ausgänge abschließen','Auf jeden freien Ausgang (auch OUT am letzten Abzweiger) eine 75-Ω-Kappe.'])}
+ if(P.fst===0||P.kabel===0||P.tst===0){bump('kab','r');steps.push(['kab','Leitung sanieren',[P.fst===0&&'F-Kompressionsstecker setzen',P.kabel===0&&'Kabel gegen Klasse A tauschen',P.tst===0&&'T-Stücke und alte Weichen entfernen'].filter(Boolean).join(', ')+'.'])}
+ [['ds','Router'],['tv','Fernseher']].forEach(([id,dev])=>{const x=num(id),v=V(id);if(x===null)return;const c=grade(v,x);
+  const other=num(id==='ds'?'tv':'ds'),ov=V(id==='ds'?'tv':'ds'),otherOk=other!==null&&other>=ov.g[0];
+  if(x<v.g[0]&&otherOk){const d=mid(v)-Math.round(x);bump('end',c,`${dev}: ${d} dB zu wenig`);bump('kab',c);
+   steps.push(['kab',`Leitung zum ${dev} prüfen`,`${id==='ds'?'TV':'Internet'} ist an derselben Dose in Ordnung – also liegt es nicht am Verstärker. Anschlusskabel, Stecker und Buchse zum ${dev} prüfen bzw. tauschen. Verstärker nicht hochdrehen, sonst wird ${id==='ds'?'TV':'Internet'} zu stark.`]);return}
+  if(x<v.g[0]){const d=mid(v)-Math.round(x);bump('end',c,`${dev}: ${d} dB zu wenig`);
+   if(hav){bump('hav',c,`Vorwärts +${d} dB`);KN.fw=`+${d} dB`;steps.push(['hav',`Verstärker: Vorwärts um ca. ${d} dB hochdrehen`,`Regler „Vorwärts dB“, bis an der Dose ca. ${mid(v)} dBµV anliegen. Danach alle Dosen nachmessen – keine über ${v.g[1]} dBµV.`])}
+   else{bump('hup','y');steps.push(['hup','Verstärker einbauen',`Es fehlen ca. ${d} dB. Rückkanalfähigen HAV hinter den HÜP setzen.`])}
+   if(dist){bump(dist,'y');steps.push([dist,'Dämpfung prüfen',`Weniger Ausgänge oder kleinerer Abzweigwert, Stecker und Kabellänge zum ${dev} prüfen.`])}}
+  else if(x>v.g[1]){const d=Math.round(x)-mid(v);bump('end',c,`${dev}: ${d} dB zu viel`);
+   steps.push(['end',`Dämpfungsglied ${glied(d)} dB vor den ${dev}`,`Pegel ca. ${d} dB zu hoch. Sind alle Dosen zu hoch: am Verstärker „Vorwärts“ um ${d} dB zurückdrehen.`]);
+   if(hav){bump('hav','y',`Vorwärts −${d} dB`);KN.fw=KN.fw||`−${d} dB`}}});
+ {const x=num('us'),v=V('us');if(x!==null){const c=grade(v,x);
+  if(x>v.g[1]){const d=Math.round(x)-mid(v);bump('end',c,'Upload zu hoch');
+   if(hav){bump('hav',c,`Rückweg +${d} dB`);KN.rw=`+${d} dB`;steps.push(['hav',`Verstärker: Rückweg um ca. ${d} dB hochdrehen`,`Regler „Rückweg dB“ hoch, bis der Router ca. ${mid(v)} dBµV Upstream zeigt. Ist der HAV nicht rückkanalfähig: tauschen.`])}
+   else steps.push(['hup','Rückweg-Verstärker nötig','Upstream zu hoch und kein Verstärker: rückkanalfähigen HAV einbauen.']);
+   if(dist)bump(dist,'y')}
+  else if(x<v.g[0]){const d=mid(v)-Math.round(x);bump('end',c,'Upload zu niedrig');
+   if(hav){bump('hav',c,`Rückweg −${d} dB`);KN.rw=`−${d} dB`}steps.push(['hav',`Rückweg um ca. ${d} dB zurücknehmen`,'Regler „Rückweg dB“ runter oder Rückweg-Dämpfungsglied einsetzen.'])}}}
+ {const x=num('mer'),e=num('cer');if((x!==null&&x<35)||(e!==null&&e>0)){const c=(x!==null&&x<32)||(e!==null&&e>100)?'r':'y';
+  bump('kab',c,'Störung');if(dist)bump(dist,c);steps.push([dist||'kab','Störquelle suchen','Am Verteiler eine Leitung nach der anderen abklemmen (Ausgang kurz mit 75 Ω zu) und schauen, wann MER/Fehler besser werden. Dort Stecker, Kabel, Dose prüfen.'])}}
+ {const seen=new Set();for(let i=steps.length-1;i>=0;i--){const k=steps[i][1];if(seen.has(k))steps.splice(i,1);else seen.add(k)}}
+ const any=Object.keys(P).some(k=>P[k]!==undefined)||Object.values(S.vals).some(x=>x!=='');
+ const box=(k,t,s,extra='')=>{const m=mk[k]||{c:any?'g':''};return`<button class="nd ${m.c}${SEL===k?' sel':''}" data-n="${k}">${ICO[k]||''}<b>${t}</b><small>${esc(s||'')}</small>${extra}${m.b?`<span class="bd">${esc(m.b)}</span>`:''}</button>`};
+ const vals=['ds','us','tv'].map(id=>{const x=S.vals[id];return x?`<small>${{ds:'DS',us:'US',tv:'TV'}[id]} ${esc(x)}</small>`:''}).join('');
+ const nd=Math.max(1,Math.min(+(S.ex['mmd-0']||3),8));
+ let h=box('hup','HÜP','Keller')+'<span class="ar">↓</span>';
+ if(hav)h+=box('hav','Verstärker',[S.ex['hav-2'],S.ex['hav-0']].filter(Boolean).join(' ')||'HAV')+'<span class="ar">↓</span>';
+ if(dist)h+=box(dist,dist==='vt'?'Verteiler':'Abzweiger',dist==='vt'?[S.ex['vt-0']&&S.ex['vt-0']+'-fach',S.ex['vt-1']].filter(Boolean).join(' · '):S.ex['az-1'])+'<span class="ar">↓</span>';
+ h+=box('kab','Kabel + Stecker','')+'<span class="ar">↓</span>';
+ h+=`<div class="leaves">${Array.from({length:nd},(_,i)=>i===0?box('end','Dose 1 (gemessen)',S.ex['mmd-1']||'',vals):box('mmd','Dose '+(i+1),S.ex['mmd-1']||'')).join('')}</div>`;
+ $('plan').innerHTML=h;
+ $('steps').innerHTML=steps.length?steps.map(s=>`<li><div><b>${esc(s[1])}</b>${esc(s[2])}</div></li>`).join(''):'<li><div><b>Alles im grünen Bereich</b>Nichts einzustellen.</div></li>';
+ const d=$('detail');
+ if(SEL&&PIC[SEL]){const my=steps.filter(s=>s[0]===SEL);
+  d.innerHTML=`<h3>${{hup:'HÜP',hav:'Verstärker',vt:'Verteiler',az:'Abzweiger',kab:'Kabel und Stecker',mmd:'Dose',end:'Dose mit Router / TV'}[SEL]}</h3>${PIC[SEL]()}<div class="hint">${INFO[SEL]}</div>${my.length?'<ul>'+my.map(s=>`<li><b>${esc(s[1])}</b> – ${esc(s[2])}</li>`).join('')+'</ul>':'<p>Hier ist nichts zu tun.</p>'}<p class="hint">Vereinfachte Zeichnung – die Anordnung der Regler ist je nach Hersteller anders.</p>`;d.hidden=false}
+ else d.hidden=true;
+}
+function report(){
+ const L=[`Kabel-Check – ${S.kunde||'Kunde'} – ${S.datum}`,'','Bauteile:'];
+ PARTS.forEach(p=>{const st=S.parts[p.id];if(st===undefined)return;
+  const ex=(p.ex||[]).map((e,i)=>S.ex[`${p.id}-${i}`]?`${Array.isArray(e)?e[0]:e}: ${S.ex[`${p.id}-${i}`]}`:'').filter(Boolean).join(', ');
+  L.push(`- ${p.n}: ${st?'ja':'nein'}${ex?' ('+ex+')':''}`)});
+ const s=STRUK.find(x=>x[0]===S.struk);if(s)L.push('','Netzstruktur: '+s[1]);
+ L.push('','Messwerte:');
+ VALS.forEach(v=>{const r=S.vals[v.id];if(r===undefined||r==='')return;
+  L.push(`- ${v.n}: ${r} ${v.lvl?S.unit:v.count?'':'dB'} → ${$('l-'+v.id).textContent}`)});
+ L.push('','Schritt für Schritt:',...[...$('steps').children].map((li,i)=>`${i+1}. ${li.querySelector('b').textContent} – ${li.textContent.slice(li.querySelector('b').textContent.length)}`));
+ if(S.notiz)L.push('','Notizen: '+S.notiz);
+ return L.join('\n')}
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.n){SEL=SEL===b.dataset.n?null:b.dataset.n;draw();if(SEL)$('detail').scrollIntoView({block:'nearest'})}
+ else if(b.dataset.p){const v=+b.dataset.v;S.parts[b.dataset.p]=S.parts[b.dataset.p]===v?undefined:v;draw()}
+ else if(b.dataset.s){S.struk=S.struk===b.dataset.s?'':b.dataset.s;draw()}
+ else if(b.dataset.u){S.unit=b.dataset.u;draw()}
+ else if(b.id==='copy'){const t=report();$('out').textContent=t;$('out').style.display='block';
+  navigator.clipboard?.writeText(t).then(()=>$('msg').textContent='Kopiert – im Chat einfügen.',()=>$('msg').textContent='Text unten markieren und kopieren.')}
+ else if(b.id==='reset'){if($('reset').dataset.sure){S=blank();$('out').style.display='none';$('msg').textContent='';$('reset').textContent='Neuer Kunde';delete $('reset').dataset.sure;draw()}
+  else{$('reset').dataset.sure=1;$('reset').textContent='Wirklich alles leeren?'}}});
+document.addEventListener('change',e=>{if(e.target.tagName==='SELECT')e.target.dispatchEvent(new Event('input',{bubbles:true}))});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='kunde')S.kunde=t.value;else if(t.id==='datum')S.datum=t.value;else if(t.id==='notiz')S.notiz=t.value;
+ else if(t.id.startsWith('ex-'))S.ex[t.id.slice(3)]=t.value;
+ else if(t.id.startsWith('v-'))S.vals[t.id.slice(2)]=t.value;
+ draw()});
+draw();
+}
+</script>
+</body>
+</html>
