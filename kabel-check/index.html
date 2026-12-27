@@ -87,6 +87,15 @@ section h2{font-size:24px;margin-bottom:4px}
 <p class="hint" style="margin-top:12px">Richtwerte, keine offiziellen Vodafone-Grenzwerte. Maßgeblich sind die aktuellen Vorgaben des Netzbetreibers.</p>
 </div></section>
 
+<section><div class="wrap">
+<h2>3b. Pegelrechnung</h2>
+<p class="hint">Rechnet vom Verstärker bis zur letzten Dose. Verteiler, Abzweiger und Dosentyp kommen automatisch aus Teil 1. Gerechnet wird für den höchsten Kanal (ca. 862–1006 MHz), dort ist die Dämpfung am größten.</p>
+<div class="meas"><div><b>Verstärker-Ausgang</b><small>vom Datenblatt oder gemessen. An der Messbuchse gemessen: ca. +20 dB dazurechnen</small></div><input id="c-out" inputmode="decimal" placeholder="dBµV"><div class="lamp" id="c-outL">dBµV</div></div>
+<div class="meas"><div><b>Kabel bis zur weitesten Dose</b><small>Klasse A, ca. 0,2 dB pro Meter</small></div><input id="c-len" inputmode="decimal" placeholder="Meter"><div class="lamp">m</div></div>
+<div class="meas"><div><b>Dose (Anschlussdämpfung)</b><small>steht auf der Dose, leer = Richtwert</small></div><input id="c-dose" inputmode="decimal" placeholder="dB"><div class="lamp">dB</div></div>
+<div id="calc" style="margin-top:12px"></div>
+</div></section>
+
 <style>
 .sum{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
 .sum div{flex:1 1 120px;background:var(--mist);border-radius:12px;padding:12px}
@@ -170,9 +179,10 @@ const VALS=[
 ];
 const KEY='kabelcheck.v1';
 let S;
-function blank(){return{kunde:'',datum:new Date().toLocaleDateString('sv-SE'),parts:{},ex:{},struk:'',unit:'dBµV',vals:{},notiz:''}}
+function blank(){return{kunde:'',datum:new Date().toLocaleDateString('sv-SE'),parts:{},ex:{},struk:'',unit:'dBµV',vals:{},calc:{},notiz:''}}
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 S=Object.assign(blank(),window.claude?.hot?.data?.S||S||{});
+S.calc=S.calc||{};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 window.claude?.hot?.snapshot?.(()=>({S}));
 const $=i=>document.getElementById(i);
@@ -194,6 +204,31 @@ function range(v){const o=v.lvl&&S.unit==='dBmV'?-60:0,u=v.lvl?S.unit:v.count?''
  if(v.g[1]===99)return`gut ab ${v.g[0]} ${u}`;
  return`gut ${v.g[0]+o} bis ${v.g[1]+o} ${u}`}
 
+
+const VTD={2:4,3:6,4:8,6:10,8:12,10:14,12:16};
+const dB=x=>{const n=parseFloat(String(x??'').replace(',','.'));return isNaN(n)?null:n};
+function pegel(){
+ const C=S.calc,P=S.parts,rows=[];let loss=0;
+ if(P.vt===1){let d=dB(S.ex['vt-1']),src='laut Aufdruck';if(d===null&&S.ex['vt-0']){d=VTD[S.ex['vt-0']]??null;src='Richtwert '+S.ex['vt-0']+'-fach'}
+  if(d===null){d=8;src='Richtwert, Anzahl Ausgänge fehlt'}rows.push(['Verteiler',d,src]);loss+=d}
+ if(P.az===1){let d=dB(S.ex['az-1']),src='Abzweigdämpfung';if(d===null){d=12;src='Richtwert, Wert fehlt'}rows.push(['Abzweiger (TAP)',d,src]);loss+=d}
+ const len=dB(C.len);if(len!==null){const d=Math.round(len*0.2*10)/10;rows.push(['Kabel '+len+' m',d,'0,2 dB/m']);loss+=d}
+ const typ=S.ex['mmd-1'];let dd=dB(C.dose),dsrc='laut Dose';
+ if(dd===null){dd=typ==='Durchgangsdose'||S.struk==='baum'?Math.max(2,(+(S.ex['mmd-0']||1)-1)*1.5+2):2;dsrc=typ==='Durchgangsdose'||S.struk==='baum'?'Richtwert Baum: je Durchgangsdose ca. 1,5 dB':'Richtwert'}
+ rows.push(['Dose',dd,dsrc]);loss+=dd;
+ rows.push(['Stecker',1,'Richtwert, ca. 0,2–0,5 dB je Stecker']);loss+=1;
+ loss=Math.round(loss*10)/10;
+ const out=dB(C.out),T={g:[54,70],y:[50,74]},soll=62;
+ let h='<table style="width:100%;border-collapse:collapse;font-size:15px">'+rows.map(r=>`<tr style="border-top:1px solid var(--line)"><td style="padding:6px 0">${esc(r[0])}<br><small style="color:var(--soft)">${esc(r[2])}</small></td><td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">− ${String(r[1]).replace('.',',')} dB</td></tr>`).join('')+`<tr style="border-top:2px solid var(--ink)"><td style="padding:6px 0"><b>Verlust gesamt</b></td><td style="text-align:right;font-weight:700;white-space:nowrap">− ${String(loss).replace('.',',')} dB</td></tr></table>`;
+ if(out!==null){const at=Math.round((out-loss)*10)/10,g=at>=T.g[0]&&at<=T.g[1]?'g':at>=T.y[0]&&at<=T.y[1]?'y':'r';
+  h+=`<div class="sum"><div><strong>${String(at).replace('.',',')}</strong>dBµV an der Dose</div><div style="display:flex;align-items:center"><div class="lamp ${g}" style="width:100%">${{g:'gut',y:'knapp',r:'schlecht'}[g]}</div></div></div>`;
+  h+=`<p class="tip on">${g==='g'?'Reicht. Gut ist 54 bis 70 dBµV an der Dose.':at<T.g[0]?`Es fehlen ca. ${Math.round(soll-at)} dB. Verstärker um ca. ${Math.round(soll-at)} dB hochdrehen oder weniger Dämpfung (kleinerer Verteiler, kürzeres Kabel).`:`Ca. ${Math.round(at-soll)} dB zu viel. Verstärker zurückdrehen oder Dämpfungsglied vor die Dose.`}</p>`}
+ else{const m=num('tv')??num('ds');
+  if(m!==null)h+=`<p class="tip on">An der Dose gemessen: ${Math.round(m)} dBµV. Dann gibt der Verstärker ca. <b>${Math.round(m+loss)} dBµV</b> aus.</p>`;
+  else h+=`<p class="tip on">Ausgang vom Verstärker oder den Pegel an der Dose (Teil 3) eintragen, dann rechnet die App den anderen Wert aus.</p>`}
+ h+=`<p class="tip on" style="margin-top:8px"><b>Einstellen:</b> Damit an der Dose ca. ${soll} dBµV ankommen, den Verstärker auf ca. <b>${Math.round(soll+loss)} dBµV</b> Ausgang stellen (an der Messbuchse ca. ${Math.round(soll+loss-20)} dBµV).</p>`;
+ h+='<p class="hint">Richtwerte. Nachmessen an der Dose geht immer vor.</p>';
+ $('calc').innerHTML=h;return{rows,loss,out,soll}}
 function draw(){
  $('kunde').value=S.kunde;$('datum').value=S.datum;$('notiz').value=S.notiz;
  const todo=[];let n={g:0,y:0,r:0};
@@ -219,6 +254,8 @@ function draw(){
   t.style.opacity=1;
   if(g==='g'){t.className='tip on';t.textContent='In Ordnung ('+range(v)+').'}
   else{const msg=x<v.g[0]?v.lo:v.hi;t.className='tip on';t.textContent=(msg||'')+' ('+range(v)+')';if(msg)todo.push((g==='r'?'Wichtig: ':'')+msg)}});
+ ['out','len','dose'].forEach(k=>{const f=$('c-'+k);if(f!==document.activeElement)f.value=S.calc[k]??''});
+ pegel();
  drawPlan();
  $('nG').textContent=n.g;$('nY').textContent=n.y;$('nR').textContent=n.r;
  $('todo').innerHTML=todo.length?todo.map(x=>`<li>${esc(x)}</li>`).join(''):'<li>Noch nichts auffällig. Bauteile abhaken und Werte eintragen.</li>';
@@ -313,6 +350,7 @@ function report(){
  L.push('','Messwerte:');
  VALS.forEach(v=>{const r=S.vals[v.id];if(r===undefined||r==='')return;
   L.push(`- ${v.n}: ${r} ${v.lvl?S.unit:v.count?'':'dB'} → ${$('l-'+v.id).textContent}`)});
+ {const r=pegel();L.push('','Pegelrechnung:',...r.rows.map(x=>`- ${x[0]}: −${x[1]} dB (${x[2]})`),`- Verlust gesamt: −${r.loss} dB`,r.out!==null?`- Verstärker ${r.out} dBµV → an der Dose ca. ${Math.round((r.out-r.loss)*10)/10} dBµV`:`- Verstärker müsste ca. ${Math.round(r.soll+r.loss)} dBµV ausgeben`)}
  L.push('','Schritt für Schritt:',...[...$('steps').children].map((li,i)=>`${i+1}. ${li.querySelector('b').textContent} – ${li.textContent.slice(li.querySelector('b').textContent.length)}`));
  if(S.notiz)L.push('','Notizen: '+S.notiz);
  return L.join('\n')}
@@ -330,6 +368,7 @@ document.addEventListener('change',e=>{if(e.target.tagName==='SELECT')e.target.d
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='kunde')S.kunde=t.value;else if(t.id==='datum')S.datum=t.value;else if(t.id==='notiz')S.notiz=t.value;
  else if(t.id.startsWith('ex-'))S.ex[t.id.slice(3)]=t.value;
+ else if(t.id.startsWith('c-'))S.calc[t.id.slice(2)]=t.value;
  else if(t.id.startsWith('v-'))S.vals[t.id.slice(2)]=t.value;
  draw()});
 draw();
